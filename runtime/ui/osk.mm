@@ -16,6 +16,9 @@
 #include "osk.h"
 #include "settings_ui.h"
 
+// The keyboard's own words come from the language pack (runtime/ui/zh-CN.json) in Simplified Chinese.
+#define K(source) (g_ui_lang == UI_LANG_CHINESE_SIMPLIFIED ? UI_ZH_KEYBOARD(source) : (source))
+
 static struct {
     int open;                        // a field's keyboard is up
     ImGuiID field;                   // the field it types for
@@ -82,7 +85,7 @@ bool ui_input_text(const char *label, char *buf, size_t size, ImGuiInputTextFlag
         s.open = 1, s.appearing = true, s.done = 0;
         s.field = id, s.buf = buf, s.size = size, s.flags = flags;
         snprintf(s.text, sizeof s.text, "%s", buf);
-        snprintf(s.title, sizeof s.title, "%s", title ? title : hint ? hint : "Enter text");
+        snprintf(s.title, sizeof s.title, "%s", K(title ? title : hint ? hint : "Enter text"));
         r = false;
     }
     return r;
@@ -129,14 +132,14 @@ int osk_keys(char *text, size_t cap, int max_chars, bool appearing, float scale,
     }
     if (ImGui::Button(upper ? "abc" : "ABC", ImVec2(k * 2, k))) upper = !upper;
     ImGui::SameLine();
-    if (ImGui::Button("Space", ImVec2(k * 3, k)) && len > 0) add(' ');
+    if (ImGui::Button(K("Space"), ImVec2(k * 3, k)) && len > 0) add(' ');
     ImGui::SameLine();
-    if (ImGui::Button("Delete", ImVec2(k * 2, k))) del();
+    if (ImGui::Button(K("Delete"), ImVec2(k * 2, k))) del();
     ImGui::SameLine();
-    if (ImGui::Button("Cancel", ImVec2(k * 2, k))) r = -1;
+    if (ImGui::Button(K("Cancel"), ImVec2(k * 2, k))) r = -1;
     ImGui::SameLine();
-    if (ImGui::Button("OK", ImVec2(k * 2, k))) r = 1;
-    ImGui::TextDisabled("A  type      B  delete      Start / +  OK      (%d / %d)", len, max_chars);
+    if (ImGui::Button(K("OK"), ImVec2(k * 2, k))) r = 1;
+    ImGui::TextDisabled(K("A  type      B  delete      Start / +  OK      (%d / %d)"), len, max_chars);
     return r;
 }
 

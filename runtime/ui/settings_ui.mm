@@ -7,24 +7,177 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 #include "settings_ui.h"
 #include "imgui_internal.h"
 
 extern "C" {
 #include "../paths.h"
+#include "../rt.h"
 #include "../settings.h"
 }
 
 // ------------------------------------------------------------------ language
 int g_ui_lang;
+static bool g_ui_lang_forced;
+static std::unordered_map<std::string, std::string> g_zh_strings;
+static bool g_zh_loaded;
+static void ui_load_zh_strings(void);
+
+static int ui_language_from_code(const char *code) {
+    if (!code) return UI_LANG_ENGLISH;
+    if (!strncmp(code, "pt", 2)) return UI_LANG_PORTUGUESE;
+    if (!strncmp(code, "ru", 2)) return UI_LANG_RUSSIAN;
+    if (!strncmp(code, "zh", 2) || !strncmp(code, "cmn", 3)) return UI_LANG_CHINESE_SIMPLIFIED;
+    return UI_LANG_ENGLISH;
+}
+
+const char *ui_language_code(int language) {
+    static const char *const codes[] = {"en", "pt", "ru", "zh-CN"};
+    return language >= 0 && language < (int)(sizeof codes / sizeof codes[0]) ? codes[language] : codes[UI_LANG_ENGLISH];
+}
+
+static bool ui_language_valid(const char *code) {
+    return code && (!strcmp(code, "en") || !strcmp(code, "en-US") || !strcmp(code, "pt") || !strcmp(code, "ru") ||
+                    !strcmp(code, "zh") || !strcmp(code, "zh-CN") || !strcmp(code, "cmn"));
+}
+
 void ui_pick_language(void) {
-    const char *e = getenv("LARECOMP_LANG"), *lang = e && *e ? e : "";
-    SDL_Locale **l = NULL;
-    int n = 0;
-    if (!*lang && (l = SDL_GetPreferredLocales(&n)) && n > 0 && l[0]->language) lang = l[0]->language;
-    g_ui_lang = !strncmp(lang, "pt", 2) ? 1 : !strncmp(lang, "ru", 2) ? 2 : 0;
-    SDL_free(l);
+    const char *env = getenv("LARECOMP_LANG");
+    g_ui_lang_forced = env && *env;
+    const char *code = g_ui_lang_forced ? env : ui_language_valid(g_settings.ui_language) ? g_settings.ui_language : NULL;
+    SDL_Locale **locales = NULL;
+    int count = 0;
+    if (!code && (locales = SDL_GetPreferredLocales(&count)) && count > 0 && locales[0]->language) code = locales[0]->language;
+    g_ui_lang = ui_language_from_code(code);
+    SDL_free(locales);
+    if (g_ui_lang == UI_LANG_CHINESE_SIMPLIFIED) ui_load_zh_strings();
+}
+
+void ui_set_language(int language) {
+    if (g_ui_lang_forced || language < UI_LANG_ENGLISH || language > UI_LANG_CHINESE_SIMPLIFIED) return;
+    if (language == UI_LANG_CHINESE_SIMPLIFIED) ui_load_zh_strings();
+    g_ui_lang = language;
+    snprintf(g_settings.ui_language, sizeof g_settings.ui_language, "%s", ui_language_code(language));
+    settings_save();
+}
+
+bool ui_language_locked(void) { return g_ui_lang_forced; }
+
+static bool ui_parse_string(const std::string &text, size_t *position, std::string *value) {
+    if (!position || !value || *position >= text.size() || text[*position] != '"') return false;
+    value->clear();
+    for (size_t i = ++*position; i < text.size(); i++) {
+        char c = text[i];
+        if (c == '"') { *position = i + 1; return true; }
+        if (c == '\\') {
+            if (++i >= text.size()) return false;
+            switch (text[i]) {
+            case '"': value->push_back('"'); break;
+            case '\\': value->push_back('\\'); break;
+            case '/': value->push_back('/'); break;
+            case 'b': value->push_back('\b'); break;
+            case 'f': value->push_back('\f'); break;
+            case 'n': value->push_back('\n'); break;
+            case 'r': value->push_back('\r'); break;
+            case 't': value->push_back('\t'); break;
+            default: return false;
+            }
+        } else value->push_back(c);
+    }
+    return false;
+}
+
+static bool ui_load_language_file(const char *path) {
+    FILE *file = fopen(path, "rb");
+    if (!file) return false;
+    fseek(file, 0, SEEK_END);
+    long length = ftell(file);
+    rewind(file);
+    if (length <= 0 || length > 2 * 1024 * 1024) { fclose(file); return false; }
+    std::string text((size_t)length, '\0');
+    bool read_ok = fread(&text[0], 1, text.size(), file) == text.size();
+    fclose(file);
+    if (!read_ok) return false;
+    g_zh_strings.clear();
+
+    std::string context;
+    std::vector<std::string> objects;
+    std::vector<bool> translation_states;
+    size_t pos = 0;
+    bool in_translations = false;
+    bool root_closed = false;
+    while (pos < text.size()) {
+        while (pos < text.size() && (text[pos] == ' ' || text[pos] == '\t' || text[pos] == '\r' || text[pos] == '\n' ||
+                                     text[pos] == ':' || text[pos] == ',')) pos++;
+        if (root_closed) { if (pos != text.size()) return false; break; }
+        if (pos >= text.size()) break;
+        if (text[pos] == '{') {
+            objects.push_back(context);
+            translation_states.push_back(in_translations);
+            context.clear();
+            pos++;
+            continue;
+        }
+        if (text[pos] == '}') {
+            if (!objects.empty()) { context = objects.back(); objects.pop_back(); }
+            if (!translation_states.empty()) { in_translations = translation_states.back(); translation_states.pop_back(); }
+            if (objects.empty()) root_closed = true;
+            pos++;
+            continue;
+        }
+        if (text[pos] != '"') { pos++; continue; }
+        std::string key;
+        if (!ui_parse_string(text, &pos, &key)) return false;
+        size_t scan = pos;
+        while (scan < text.size() && (text[scan] == ' ' || text[scan] == '\t' || text[scan] == '\r' || text[scan] == '\n')) scan++;
+        if (scan >= text.size() || text[scan] != ':') continue;
+        pos = scan + 1;
+        while (pos < text.size() && (text[pos] == ' ' || text[pos] == '\t' || text[pos] == '\r' || text[pos] == '\n')) pos++;
+        if (pos < text.size() && text[pos] == '{') {
+            objects.push_back(context);
+            translation_states.push_back(in_translations);
+            context = key;
+            pos++;
+            in_translations = in_translations || context == "strings";
+            continue;
+        }
+        if (pos < text.size() && text[pos] == '"') {
+            std::string value;
+            if (!ui_parse_string(text, &pos, &value)) return false;
+            if (in_translations && (context == "launcher" || context == "settings" || context == "in_game_menu" || context == "keyboard")) {
+                std::string translation_key(context);
+                translation_key.push_back('\x1f');
+                translation_key += key;
+                g_zh_strings[translation_key] = value;
+            }
+        }
+    }
+    return root_closed && objects.empty() && !g_zh_strings.empty();
+}
+
+static void ui_load_zh_strings(void) {
+    if (g_zh_loaded) return;
+    g_zh_loaded = true;
+    char path[1100];
+    if (rt_resource("zh-CN.json", "runtime/ui/zh-CN.json", path, sizeof path) && ui_load_language_file(path)) return;
+    LOG("[ui] Simplified Chinese resource zh-CN.json is missing or invalid\n");
+}
+
+const char *ui_translate(const char *context, const char *source) {
+    if (!source) return "";
+    ui_load_zh_strings();
+    if (context) {
+        std::string key(context);
+        key.push_back('\x1f');
+        key += source;
+        auto it = g_zh_strings.find(key);
+        if (it != g_zh_strings.end()) return it->second.c_str();
+    }
+    return source;
 }
 
 // ------------------------------------------------------------------ look
@@ -37,6 +190,12 @@ const ImVec4 UI_GOLD(0.05f, 0.33f, 0.75f, 1), UI_GREEN_TEXT(0.07f, 0.48f, 0.27f,
 
 UiFonts ui_load_fonts(void) {
     ImGuiIO &io = ImGui::GetIO();
+    ui_load_zh_strings();
+    ImFontGlyphRangesBuilder glyph_builder;
+    glyph_builder.AddText("简体中文");
+    for (const auto &entry : g_zh_strings) glyph_builder.AddText(entry.second.c_str());
+    static ImVector<ImWchar> chinese_ranges;
+    if (chinese_ranges.empty()) glyph_builder.BuildRanges(&chinese_ranges);
     ImFontConfig cfg;
     cfg.OversampleH = 2;
     static const ImWchar ranges[] = {0x20, 0xFF, 0x400, 0x45F, 0};  // (Latin-1: Portuguese accents; Cyrillic)
@@ -51,12 +210,45 @@ UiFonts ui_load_fonts(void) {
         f.big = io.Fonts->AddFontFromFileTTF(p, 56, &cfg, ranges);
         break;
     }
+    if (!f.body) f.body = io.Fonts->AddFontDefault();
+    if (!f.big) f.big = f.body;
+    {
+        const char *cjk_paths[] = {"C:/Windows/Fonts/msyh.ttc", "C:/Windows/Fonts/simhei.ttf", "C:/Windows/Fonts/simsun.ttc",
+                                   "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"};
+        for (const char *p : cjk_paths) {
+            FILE *fp = fopen(p, "rb");
+            if (!fp) continue;
+            fseek(fp, 0, SEEK_END);
+            long font_size = ftell(fp);
+            rewind(fp);
+            if (font_size <= 0) { fclose(fp); continue; }
+            void *font_data = malloc((size_t)font_size);
+            if (!font_data || fread(font_data, 1, (size_t)font_size, fp) != (size_t)font_size) {
+                free(font_data);
+                fclose(fp);
+                continue;
+            }
+            fclose(fp);
+            // ImGui asserts that cfg.FontData is left empty when the data comes in the call's first argument.
+            ImFontConfig merge = cfg;
+            merge.FontDataOwnedByAtlas = true;
+            merge.DstFont = f.body;
+            merge.MergeMode = f.body != NULL;
+            merge.FontNo = 0;
+            ImFont *cjk_body = io.Fonts->AddFontFromMemoryTTF(font_data, (int)font_size, 34, &merge, chinese_ranges.Data);
+            if (cjk_body) f.body = cjk_body;
+            ImFontConfig merge_big = merge;
+            merge_big.FontDataOwnedByAtlas = false;
+            merge_big.MergeMode = f.big != NULL;
+            merge_big.DstFont = f.big;
+            io.Fonts->AddFontFromMemoryTTF(font_data, (int)font_size, 56, &merge_big, chinese_ranges.Data);
+            break;
+        }
+    }
     char baloo[1024];
     if (rt_resource("Baloo2-SemiBold.ttf", "third_party/fonts/Baloo2/Baloo2-SemiBold.ttf", baloo, sizeof baloo))
         f.title = io.Fonts->AddFontFromFileTTF(baloo, 50, &cfg, ranges);
-    if (!f.body) f.body = io.Fonts->AddFontDefault();
-    if (!f.big) f.big = f.body;
-    if (!f.title || g_ui_lang == 2) f.title = f.body;
+    if (!f.title || g_ui_lang == UI_LANG_RUSSIAN || g_ui_lang == UI_LANG_CHINESE_SIMPLIFIED) f.title = f.body;
     return f;
 }
 
@@ -266,9 +458,19 @@ static bool rect_hot(const ImRect &r) {
 static const char *g_tip_now, *g_tip_last;
 bool g_ui_tips_in_box;
 void ui_tip(const char *text) {
+    if (!text) text = "";
     bool hov = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
     if (hov || ImGui::IsItemFocused()) g_tip_now = text;
-    if (hov && !g_ui_tips_in_box) ImGui::SetTooltip("%s", text);
+    if (!hov || g_ui_tips_in_box) return;
+    // Long descriptions wrap instead of running off the screen as one very wide, clipped line.
+    float wrap = ImGui::GetFontSize() * 24.0f;
+    float room = ImGui::GetIO().DisplaySize.x - ImGui::GetStyle().WindowPadding.x * 4.0f;
+    if (wrap > room) wrap = room;
+    ImGui::BeginTooltip();
+    ImGui::PushTextWrapPos(wrap);
+    ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
 }
 const char *ui_tip_last(void) { return g_tip_last; }
 

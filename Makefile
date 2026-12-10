@@ -230,6 +230,7 @@ dist:
 	cp docs/icon/icon_1024.png "$(DIST)/icon.png"  # (window icon)
 	cp third_party/fonts/Baloo2/Baloo2-SemiBold.ttf "$(DIST)/"  # (in-game menu font, OFL)
 	cp third_party/fonts/Baloo2/OFL.txt "$(DIST)/Baloo2-OFL.txt"
+	cp runtime/ui/zh-CN.json "$(DIST)/"  # (the Simplified Chinese language pack: runtime/ui/settings_ui.mm)
 	cp LICENSE "$(DIST)/LICENSE.txt"
 	cp LICENSE-LASRecomp "$(DIST)/LICENSE-LASRecomp.txt"
 	cp docs/release-README.txt "$(DIST)/README.txt"
