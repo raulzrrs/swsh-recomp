@@ -35,8 +35,9 @@ bool input_finger_cursor(float *x, float *y, bool *down);  // runtime/hle/input.
 }
 
 // ------------------------------------------------------------------ language
-// English, Portuguese or Russian (issue #1), from the system's language (runtime/ui/settings_ui.h)
-#define M UI_T
+// English, Portuguese or Russian (issue #1), from the system's language; Simplified Chinese from the language pack
+// (runtime/ui/zh-CN.json, runtime/ui/settings_ui.h)
+#define M(en, pt, ru) (g_ui_lang == UI_LANG_CHINESE_SIMPLIFIED ? UI_ZH_MENU(en) : UI_T(en, pt, ru))
 
 // ------------------------------------------------------------------ state shared with the main thread
 static std::atomic<bool> g_open{false};  // the "close the game?" question is up

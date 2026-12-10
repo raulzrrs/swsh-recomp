@@ -5,10 +5,20 @@
 #pragma once
 #include "imgui.h"
 
-// The language: 0 English, 1 Portuguese, 2 Russian (LARECOMP_LANG=en|pt|ru, else the system's)
+// Languages: 0 English, 1 Portuguese, 2 Russian, 3 Simplified Chinese.
+// LARECOMP_LANG overrides the saved preference; otherwise the saved choice or system language is used.
+enum { UI_LANG_ENGLISH, UI_LANG_PORTUGUESE, UI_LANG_RUSSIAN, UI_LANG_CHINESE_SIMPLIFIED };
 extern int g_ui_lang;
 void ui_pick_language(void);
-#define UI_T(en, pt, ru) (g_ui_lang == 2 ? (ru) : g_ui_lang == 1 ? (pt) : (en))
+void ui_set_language(int language);
+bool ui_language_locked(void);
+const char *ui_language_code(int language);
+const char *ui_translate(const char *context, const char *source);
+#define UI_ZH(source) ui_translate("launcher", (source))
+#define UI_ZH_SETTINGS(source) ui_translate("settings", (source))
+#define UI_ZH_MENU(source) ui_translate("in_game_menu", (source))
+#define UI_ZH_KEYBOARD(source) ui_translate("keyboard", (source))
+#define UI_T(en, pt, ru) (g_ui_lang == UI_LANG_CHINESE_SIMPLIFIED ? UI_ZH_SETTINGS(en) : g_ui_lang == UI_LANG_RUSSIAN ? (ru) : g_ui_lang == UI_LANG_PORTUGUESE ? (pt) : (en))
 
 // Fonts into the current context's atlas, built for a 1080 px tall window (ui_scale scales them): Segoe UI Semibold for
 // the text (Latin-1 and Cyrillic) at 34 px, a bigger one, and Baloo 2 for titles at 50 (no Cyrillic: Segoe UI for Russian).

@@ -3,8 +3,8 @@
 // runtime/gamesetup.c - and the game options), Graphics (the window, then the F12 menu's graphics page:
 // runtime/ui/settings_ui.mm), Image and sound (the same as the F12 menu's), Controls (keyboard / mouse) and Mods
 // (mods/: game files replaced, a translation for one; installed from a downloaded file: runtime/mods.c). The look is
-// the F12 menu's. In English, or in Portuguese when the system's language is (LARECOMP_LANG=en|pt
-// chooses; the shared pages speak Russian too). The choices go to larecomp.ini (settings.c; bind_key_* from
+// the F12 menu's. English, Portuguese and Russian follow the system language; Simplified Chinese is also selectable
+// in the launcher. LARECOMP_LANG overrides the saved choice. The choices go to larecomp.ini (settings.c; bind_key_* from
 // runtime/hle/bindings.c).
 // Tests: LARECOMP_LAUNCHER_SHOT=<frame> saves build/launcher.png (or LARECOMP_SHOT_PATH) and exits;
 // LARECOMP_LAUNCHER_TAB=<n> opens that page; LARECOMP_LAUNCHER_AUTOPLAY=1 plays as soon as the game files are ready; LARECOMP_SETUP_DIR=<folder> sets them up
@@ -47,9 +47,9 @@ bool swsh60_supported(const char *exefs);  // runtime/hle/swsh60.c
 }
 
 // ------------------------------------------------------------------ language
-// (runtime/ui/settings_ui.h picks it; this screen's own strings are English or Portuguese)
+// (runtime/ui/settings_ui.h picks it; the Chinese strings are read from zh-CN.json)
 static bool g_pt;
-#define T(en, pt) (g_pt ? (pt) : (en))
+#define T(en, pt) (g_ui_lang == UI_LANG_CHINESE_SIMPLIFIED ? UI_ZH(en) : (g_pt ? (pt) : (en)))
 static float g_scale = 1;  // the window's height over 1080 (ui_scale): fixed sizes below are for 1080 px
 
 // ------------------------------------------------------------------ keyboard
@@ -185,7 +185,7 @@ static void game_files_section(SDL_Window *win) {
     bool ready = setup_ready();
     if (ready) {
         const char *title = game_title("extracted/exefs");
-        ImGui::TextColored(k_green, g_pt ? "%s - pronto para jogar" : "%s - ready to play", title ? title : "Pokémon");
+        ImGui::TextColored(k_green, T("%s - ready to play", "%s - pronto para jogar"), title ? title : "Pokémon");
         if (ui_button(T("Change folder...", "Trocar pasta..."))) SDL_ShowOpenFolderDialog(picked_game, NULL, win, NULL, false);
         return;
     }
@@ -296,7 +296,10 @@ static void mods_section(SDL_Window *win, int inst) {
         if (ImGui::InvisibleButton("##on", ImVec2(sw, h))) g_mod_on[i] = !g_mod_on[i];
         const char *lang = mod_language(g_mods[i]);
         char tip[320];
-        if (lang) snprintf(tip, sizeof tip, g_pt ? "%s: troca os textos em %s." : "%s: replaces the %s texts.", g_mods[i], lang_name(lang));
+        if (lang && g_ui_lang == UI_LANG_CHINESE_SIMPLIFIED)
+            snprintf(tip, sizeof tip, "%s：替换 %s 语言文本。", g_mods[i], lang_name(lang));
+        else if (lang)
+            snprintf(tip, sizeof tip, g_pt ? "%s: troca os textos em %s." : "%s: replaces the %s texts.", g_mods[i], lang_name(lang));
         else snprintf(tip, sizeof tip, "%s", g_mods[i]);
         ui_tip(tip);
         float th = h * 0.62f, cy = p.y + h * 0.5f, kr = th * 0.5f - 3 * g_scale, kx = g_mod_on[i] ? sx + sw - th * 0.5f : sx + th * 0.5f;
@@ -425,9 +428,9 @@ static bool window_button(const char *id, bool close, float size) {
 
 // ------------------------------------------------------------------ the start screen
 extern "C" void launcher_lg_run(const char *root) {
+    ui_window_init();  // settings_load runs here: the saved language is available below
     ui_pick_language();
-    g_pt = g_ui_lang == 1;
-    ui_window_init();
+    g_pt = g_ui_lang == UI_LANG_PORTUGUESE;
     SDL_Window *win = ui_window();
     window_as_launcher(win);
     ImGuiContext *prev_ctx = ImGui::GetCurrentContext();  // (the in-game menu's, when back here after a reboot)
@@ -437,6 +440,7 @@ extern "C" void launcher_lg_run(const char *root) {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
     io.IniFilename = NULL;
     UiFonts fonts = ui_load_fonts();
+    ImFont *latin_title = fonts.title;
     ui_style();
     UiScaler scaler;
     ImGui_ImplSDL3_InitForVulkan(win);
@@ -445,6 +449,7 @@ extern "C" void launcher_lg_run(const char *root) {
 
     static const char *const res_en[] = {"Automatic", "720p", "1080p", "1440p", "4K"};
     static const char *const res_pt[] = {"Automática", "720p", "1080p", "1440p", "4K"};
+    static const char *const res_zh[] = {"自动", "720p", "1080p", "1440p", "4K"};
     static const int res_lines[] = {0, 720, 1080, 1440, 2160};
     int res = 0;
     for (int i = 0; i < 5; i++) if (res_lines[i] == g_settings.res_height) res = i;
@@ -518,7 +523,7 @@ extern "C" void launcher_lg_run(const char *root) {
         // (the 60 fps mode: runtime/hle/swsh60.c knows the build; before the game files are set up, offered)
         bool known = !setup_ready() || swsh60_supported("extracted/exefs");
         const char *names[NTABS] = {T("Game", "Jogo"), T("Graphics", "Gráficos"), T("Image and sound", "Imagem e som"),
-                                    T("Controls", "Controles"), "Mods"};
+                                    T("Controls", "Controles"), T("Mods", "Mods")};
         ui_tabs_begin(&tab, NTABS);  // (L1 / R1 on a controller: the page before / after)
 
         ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
@@ -613,7 +618,7 @@ extern "C" void launcher_lg_run(const char *root) {
             ImGui::SetNextWindowSize(ImVec2(420 * s, 0));
             if (ImGui::BeginPopupModal("##prepwarn", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize)) {
                 ImGui::PushTextWrapPos(0);
-                ImGui::Text(g_pt ? "Os shaders ainda estão sendo preparados (%.0f%%)." : "The shaders are still being prepared (%.0f%%).",
+                ImGui::Text(T("The shaders are still being prepared (%.0f%%).", "Os shaders ainda estão sendo preparados (%.0f%%)."),
                             prep_frac * 100);
                 ImGui::TextUnformatted(T("The game can stutter the first time it meets an effect or an area until it's done. "
                                          "The preparation goes on in the background, more slowly.",
@@ -658,11 +663,23 @@ extern "C" void launcher_lg_run(const char *root) {
                 ui_heading(T("Options", "Opções"));
                 // A / B and X / Y by the layout's positions (runtime/hle/bindings.c bind_set_layout)
                 // (Let's Go's wild battles and controller-screen skip hook its code: not here)
-                const char *ol[] = {T("Controller layout", "Layout do controle")};
-                float ox = ui_label_x(ol, 1);
+                const char *ol[] = {T("Language", "Idioma"), T("Controller layout", "Layout do controle")};
+                float ox = ui_label_x(ol, 2);
+                int language = g_ui_lang;
+                static const char *const language_names[] = {"English", "Português", "Русский", "简体中文"};
+                ui_row(ol[0], ox);
+                ImGui::BeginDisabled(ui_language_locked());
+                if (ui_combo("##language", &language, language_names, 4)) {
+                    ui_set_language(language);
+                    g_pt = g_ui_lang == UI_LANG_PORTUGUESE;
+                    fonts.title = g_ui_lang == UI_LANG_CHINESE_SIMPLIFIED ? fonts.body : latin_title;
+                }
+                ImGui::EndDisabled();
+                if (ui_language_locked()) ui_tip(T("LARECOMP_LANG overrides the language setting.", "LARECOMP_LANG substitui o idioma escolhido."));
+                else ui_tip(T("Choose the language used by the launcher and settings.", "Escolha o idioma do inicializador e das configurações."));
                 const char *lay[] = {"Nintendo", "Xbox", T("Western (A / B only)", "Ocidental (só A / B)")};
                 int lv = bind_layout();
-                ui_row(ol[0], ox);
+                ui_row(ol[1], ox);
                 if (ui_combo("##padlayout", &lv, lay, 3)) bind_set_layout(lv);
                 ui_tip(T("Which controller buttons are A / B and X / Y. Nintendo: A right, B bottom. Xbox: A bottom, B right, as the letters on an Xbox controller. Western: A bottom and B right, X and Y where Nintendo has them. The button prompts follow.",
                          "Quais botões do controle são A / B e X / Y. Nintendo: A à direita, B embaixo. Xbox: A embaixo, B à direita, como as letras de um controle de Xbox. Ocidental: A embaixo e B à direita, X e Y onde a Nintendo os põe. Os ícones dos botões acompanham."));
@@ -670,7 +687,7 @@ extern "C" void launcher_lg_run(const char *root) {
                 const char *extra[] = {T("Resolution", "Resolução"), T("Fullscreen", "Tela cheia")};
                 float x = ui_graphics_x(extra, 2);
                 ui_row(extra[0], x);
-                ui_combo("##res", &res, g_pt ? res_pt : res_en, 5);
+                ui_combo("##res", &res, g_ui_lang == UI_LANG_CHINESE_SIMPLIFIED ? res_zh : g_pt ? res_pt : res_en, 5);
                 ui_toggle("##full", extra[1], x, &full);
                 ui_tip(T("When the game starts.", "Ao começar o jogo."));
                 ui_group_gap();
