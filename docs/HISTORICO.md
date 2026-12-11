@@ -297,3 +297,16 @@ código em `runtime/hle/wildbattle.c`; opção "Batalhas selvagens (experimental
   minutos o que três rodadas manuais não mostraram. (3) O `LARECOMP_HOOK_DUMP` exige o endereço completo do guest.
 - **Falta:** XP dividido (metade ao derrotar, metade ao capturar), natureza e shiny do Pokémon tocado, formas
   regionais (a tabela de golpes usa o índice da espécie), batalha de Pokémon grandes/auras e teste em mais áreas.
+
+## Chinês simplificado e coreano saindo como '?' (11/12/2026, fork swsh-recomp)
+- **Sintoma.** Com o jogo em chinês simplificado, os caracteres que só existem no simplificado (请, 选, 择) saíam
+  como `?`; em coreano, praticamente todo o texto. Japonês, chinês tradicional e latim ficavam corretos.
+- **Diagnóstico.** O `lasrecomp.log` mostrava `[pl] system font C:/Windows/Fonts/YuGothM.ttc`: o `pl:u` é stub e o
+  runtime cai na lista de fontes do sistema. Comparando a cobertura de glifos, a Yu Gothic não tem 请/选/择 nem os
+  silabários hangul; a fonte do console (Morisawa UD Shin Go) também é japonesa.
+- **Causa.** `font_for()` devolve `fonts[0]` para todos os `SharedFontType` menos o 5 (NintendoExt): chinês
+  simplificado, tradicional e coreano recebem a mesma fonte japonesa.
+- **Correção.** `third_party/fonts/NotoSansSC/NotoSansSC-SemiBold.ttf` (TrueType, OFL — a Noto Sans CJK é CFF e
+  derruba o motor de fontes do jogo) entra na lista depois dos dumps do console e antes das fontes do Windows, e o
+  `make dist` copia para `fonts/` ao lado do exe.
+- **Falta.** O coreano continua sem glifos: precisa de uma Noto Sans KR numa terceira entrada de `fonts[]`.

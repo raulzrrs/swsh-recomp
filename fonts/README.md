@@ -14,3 +14,7 @@ título 0100000000000811, e *FontNintendoExtension*, 0100000000000810):
 `LARECOMP_FONT=<arquivo>` passa por cima de tudo (.ttf / .otf / .ttc / .bfttf).
 
 Essas fontes são propriedade da Nintendo: ficam fora do git (`.gitignore`) e nunca devem ser compartilhadas.
+
+O release já traz um substituto livre, `fonts/NotoSansSC-SemiBold.ttf` (Noto Sans SC, OFL): cobre latim, kana,
+chinês simplificado e tradicional, e entra na frente das fontes do Windows. Um dump do seu console, se existir,
+continua tendo prioridade sobre ele.
