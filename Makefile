@@ -230,6 +230,9 @@ dist:
 	cp docs/icon/icon_1024.png "$(DIST)/icon.png"  # (window icon)
 	cp third_party/fonts/Baloo2/Baloo2-SemiBold.ttf "$(DIST)/"  # (in-game menu font, OFL)
 	cp third_party/fonts/Baloo2/OFL.txt "$(DIST)/Baloo2-OFL.txt"
+	mkdir -p "$(DIST)/fonts"
+	cp third_party/fonts/NotoSansSC/NotoSansSC-SemiBold.ttf "$(DIST)/fonts/"  # (system font substitute for zh/ko, OFL)
+	cp third_party/fonts/NotoSansSC/OFL.txt "$(DIST)/NotoSansSC-OFL.txt"
 	cp LICENSE "$(DIST)/LICENSE.txt"
 	cp LICENSE-LASRecomp "$(DIST)/LICENSE-LASRecomp.txt"
 	cp docs/release-README.txt "$(DIST)/README.txt"

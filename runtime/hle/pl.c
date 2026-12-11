@@ -112,6 +112,10 @@ static void load_fonts(void) {
     const char *env = getenv("LARECOMP_FONT");
     const char *std[] = {env, "fonts/nintendo_udsg-r_std_003.bfttf", "fonts/nintendo_udsg-r_std_003.ttf",
                          "fonts/nintendo_udsgr_std_003.ttf", "fonts/nintendo_udsgr_std_003.bfttf",
+                         // bundled with the release (OFL): the console's own fonts cannot be redistributed, and the
+                         // Windows fallbacks below are Japanese gothics: no Simplified Chinese-only glyphs (请, 选, 择)
+                         // and no Hangul, so those two languages came out as '?'
+                         "fonts/NotoSansSC-SemiBold.ttf",
                          "/System/Library/Fonts/ヒラギノ角ゴシック W4.ttc",
                          // Windows: Yu Gothic Medium and MS Gothic before Regular, whose face on some Windows 10
                          // builds crashes the game's font engine at boot (issue #1: c0000005 accessing 0x38)
